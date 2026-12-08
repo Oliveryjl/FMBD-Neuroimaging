@@ -1,0 +1,4 @@
+subject_id,label,joint_variation_coefficient,entropy_focus,segmentation_outlier_fraction,t1_feature_001,t1_feature_002,t1_feature_003
+SYN001,CU,0.31,0.54,0.02,0.10,0.20,0.30
+SYN002,MCI,0.34,0.58,0.03,0.20,0.30,0.40
+SYN003,AD,0.37,0.62,0.04,0.30,0.40,0.50

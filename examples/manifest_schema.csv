@@ -1,0 +1,4 @@
+subject_id,label,rsfmri_ts_path,rsfmri_bandpass_path,site,tr_seconds,mean_fd,censoring_fraction,median_std_dvars
+SYN001,CU,DATA/SYN001_primary.npy,DATA/SYN001_bandpass.npy,SITE_A,3.0,0.10,0.02,1.00
+SYN002,MCI,DATA/SYN002_primary.npy,DATA/SYN002_bandpass.npy,SITE_B,3.0,0.12,0.03,1.05
+SYN003,AD,DATA/SYN003_primary.npy,DATA/SYN003_bandpass.npy,SITE_A,3.0,0.14,0.04,1.10
