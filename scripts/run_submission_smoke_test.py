@@ -22,57 +22,15 @@ import pandas as pd
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_METHODS = 16  # 15 cohort methods plus pooled held-site FMBD.
 
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
-def _make_inputs(root: Path, seed: int = 2027) -> tuple[Path, Path, Path, Path]:
-    rng = np.random.default_rng(seed)
-    subjects = [f"SYN{i:03d}" for i in range(18)]
-    labels = np.repeat(["CU", "MCI", "AD"], 6)
-    sites = np.tile(["SITE_A", "SITE_B"], 9)
+from examples.generate_synthetic_cohort import write_synthetic_cohort
 
-    timeseries_dir = root / "timeseries"
-    timeseries_dir.mkdir(parents=True, exist_ok=True)
-    manifest_rows = []
-    for index, (subject, label, site) in enumerate(zip(subjects, labels, sites)):
-        signal = rng.normal(0.0, 1.0, size=(72, 100))
-        class_shift = {"CU": 0.0, "MCI": 0.12, "AD": 0.24}[label]
-        signal[:, :5] += class_shift
-        primary_path = timeseries_dir / f"{subject}_primary.npy"
-        filtered_path = timeseries_dir / f"{subject}_bandpass.npy"
-        np.save(primary_path, signal)
-        # A deterministic smoothing surrogate is sufficient for interface QA.
-        filtered = np.vstack([signal[0], (signal[1:] + signal[:-1]) / 2.0])
-        np.save(filtered_path, filtered)
-        manifest_rows.append(
-            {
-                "subject_id": subject,
-                "label": label,
-                "site": site,
-                "rsfmri_ts_path": str(primary_path),
-                "rsfmri_bandpass_path": str(filtered_path),
-                "tr_seconds": 3.0,
-                "mean_fd": 0.08 + 0.005 * (index % 5),
-                "censoring_fraction": 0.01 * (index % 4),
-                "median_std_dvars": 0.9 + 0.02 * (index % 3),
-            }
-        )
-    manifest_path = root / "synthetic_manifest.csv"
-    pd.DataFrame(manifest_rows).to_csv(manifest_path, index=False)
 
-    t1_rows = []
-    for subject, label in zip(subjects, labels):
-        row = {
-            "subject_id": subject,
-            "label": label,
-            "joint_variation_coefficient": float(rng.uniform(0.2, 0.6)),
-            "entropy_focus": float(rng.uniform(0.3, 0.8)),
-            "segmentation_outlier_fraction": float(rng.uniform(0.0, 0.1)),
-        }
-        shift = {"CU": 0.0, "MCI": 0.15, "AD": 0.30}[label]
-        row.update({f"t1_feature_{j:03d}": float(rng.normal(shift, 1.0)) for j in range(18)})
-        t1_rows.append(row)
-    t1_path = root / "synthetic_t1.csv"
-    pd.DataFrame(t1_rows).to_csv(t1_path, index=False)
-
+def _write_precomputed_features(
+    root: Path, subjects: list[str], rng: np.random.Generator
+) -> tuple[Path, Path]:
     # Exact Schaefer-100 FMBD contract: vec(A), alpha, 24 MF-DFA values, 2 errors.
     fmbd = rng.normal(0.0, 0.15, size=(len(subjects), 10_126))
     fmbd[:, 10_000:10_100] = rng.uniform(0.1, 0.9, size=(len(subjects), 100))
@@ -81,10 +39,10 @@ def _make_inputs(root: Path, seed: int = 2027) -> tuple[Path, Path, Path, Path]:
     np.save(fmbd_path, fmbd)
     order_path = root / "synthetic_subject_order.json"
     order_path.write_text(json.dumps(subjects, indent=2), encoding="utf-8")
-    return manifest_path, t1_path, fmbd_path, order_path
+    return fmbd_path, order_path
 
 
-def _verify_outputs(output_dir: Path) -> None:
+def _verify_outputs(output_dir: Path, *, extract_features: bool) -> None:
     summary_path = output_dir / "metrics_summary.csv"
     metadata_path = output_dir / "run_metadata.json"
     if not summary_path.exists() or not metadata_path.exists():
@@ -121,9 +79,22 @@ def _verify_outputs(output_dir: Path) -> None:
     if metadata.get("mode") != "rehearsal" or metadata.get("status") != "completed":
         raise RuntimeError("Smoke-test run metadata was not marked as completed rehearsal")
 
+    features = output_dir / "feature_matrices"
+    contract = json.loads((features / "feature_cache_contract.json").read_text(encoding="utf-8"))
+    if (contract["precomputed_fmbd_sha256"] is None) != extract_features:
+        raise RuntimeError("The runner used the wrong FMBD input mode")
+    feature_matrix = np.load(features / "fmbd.npy")
+    if feature_matrix.shape != (18, 10_126) or not np.isfinite(feature_matrix).all():
+        raise RuntimeError("Expected a finite 18 by 10,126 FMBD feature matrix")
+
 
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Check the FMBD pipeline on synthetic data")
+    parser.add_argument(
+        "--extract-features",
+        action="store_true",
+        help="Extract FMBD features from generated ROI signals rather than using a fixture",
+    )
     parser.add_argument("--keep", type=Path, default=None, help="Keep generated QA files here")
     args = parser.parse_args()
 
@@ -135,7 +106,8 @@ def main() -> None:
         work_dir = args.keep.resolve()
         work_dir.mkdir(parents=True, exist_ok=True)
 
-    manifest, t1, fmbd, order = _make_inputs(work_dir)
+    rng = np.random.default_rng(2027)
+    manifest, t1, subjects = write_synthetic_cohort(work_dir, rng)
     output_dir = work_dir / "outputs"
     command = [
         sys.executable,
@@ -143,8 +115,6 @@ def main() -> None:
         "--manifest_csv", str(manifest),
         "--t1_csv", str(t1),
         "--out_dir", str(output_dir),
-        "--precomputed_fmbd_npy", str(fmbd),
-        "--precomputed_fmbd_subject_order", str(order),
         "--rehearsal",
         "--outer_folds", "3",
         "--inner_folds", "2",
@@ -152,11 +122,18 @@ def main() -> None:
         "--n_jobs", "1",
         "--tr", "3.0",
     ]
+    if not args.extract_features:
+        fmbd, order = _write_precomputed_features(work_dir, subjects, rng)
+        command.extend([
+            "--precomputed_fmbd_npy", str(fmbd),
+            "--precomputed_fmbd_subject_order", str(order),
+        ])
     completed = subprocess.run(command, cwd=PROJECT_ROOT, check=False)
     if completed.returncode != 0:
         raise SystemExit(completed.returncode)
-    _verify_outputs(output_dir)
-    print("PASS: anonymous end-to-end FMBD submission smoke test")
+    _verify_outputs(output_dir, extract_features=args.extract_features)
+    mode = "extracted from synthetic ROI signals" if args.extract_features else "precomputed synthetic fixture"
+    print(f"PASS: FMBD smoke test ({mode})")
     print(f"Verified {EXPECTED_METHODS} method outputs and one OOF prediction per participant")
     if args.keep is not None:
         print(f"QA artifacts retained at: {work_dir}")
