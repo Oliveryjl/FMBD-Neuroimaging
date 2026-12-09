@@ -40,6 +40,20 @@ python -m unittest discover -s tests -v
 python scripts/run_submission_smoke_test.py
 ```
 
-The software test exercises nested evaluation and output checks on 18 generated participants using precomputed synthetic FMBD features. The small extraction demo above runs the actual feature extractor. Both examples demonstrate software behavior with synthetic inputs. The formal runner in [scripts/](scripts/) expects authorized, prepared derivatives. The [input examples](examples/README.md) describe the expected tables.
+The default smoke test uses precomputed synthetic feature rows to check nested evaluation, normalized out-of-fold probabilities, and attribution outputs. To exercise the full software path, extract the features from the generated ROI signals before fitting the models:
 
-The [data notice](DATA_NOTICE.md) describes the repository scope. FMBD is research software. A reusable software license and formal paper citation are pending a maintainer decision.
+```bash
+python scripts/run_submission_smoke_test.py --extract-features
+```
+
+Both modes use 18 generated participants and run the same evaluation entry point used for prepared study derivatives. To generate input files for your own local run, use `python -m examples.generate_synthetic_cohort outputs/synthetic-cohort`. See the [validation record](docs/VALIDATION.md) for the checks and the [input examples](examples/README.md) for the table formats. Synthetic runs verify software behavior. Clinical performance requires the study data and protocol.
+
+## Release scope and reproducibility
+
+| Stage | Available here | Kept outside the public repository |
+| --- | --- | --- |
+| Preparing study inputs | Input schemas, a synthetic cohort generator, and a description of the required ROI and T1 derivatives | The study-specific scripts and settings for ADNI acquisition, participant and visit matching, MRI preprocessing, and cohort QC. They depend on controlled files, study manifests, and local infrastructure. |
+| FMBD and evaluation | Fractional and multifractal feature extraction, conventional baselines, T1 fusion, nested evaluation, held-site analysis, and attribution | Participant-level MRI, metadata, feature matrices, cohort and split manifests, predictions, and unreleased results. |
+| Learned comparators | The runner can evaluate provided numeric embeddings on the same folds through `--external_feature`. | Training and adaptation code for the learned comparators, checkpoints, and participant-level embeddings. The public runner exposes the evaluation interface for these inputs. |
+
+The public pipeline starts with prepared ROI time series and a paired T1 morphometry table. Researchers working with ADNI can obtain authorized access independently and prepare the inputs described in [Methods and inputs](docs/METHOD.md). See the [data notice](DATA_NOTICE.md) for handling participant-level materials. FMBD is research software. A reusable software license and formal paper citation are pending a maintainer decision.
