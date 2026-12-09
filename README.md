@@ -8,7 +8,7 @@ FMBD studies how the temporal structure of resting-state fMRI complements T1 mor
 
 [![FMBD architecture showing functional and structural pathways, fusion, and prediction tasks](docs/figures/fmbd-architecture.png)](docs/figures/fmbd-architecture.png)
 
-*FMBD architecture. The functional pathway models regional memory, directed coupling, and multifractal scaling. The structural pathway supplies T1 morphometry. Both feed feature-level or decision-level fusion. [Figure credits](docs/FIGURE_CREDITS.md).*
+*FMBD workflow. Paired rs-fMRI and T1 MRI provide complementary views of brain dynamics and regional morphology. FMBD combines these views at the feature or prediction level. The two task panels illustrate the structure of the outputs using schematic placeholders. [Figure credits](docs/FIGURE_CREDITS.md).*
 
 | What to explore | Where to start |
 | --- | --- |
@@ -31,9 +31,9 @@ The demo fits FMBD to one generated signal with 80 time points and six regions, 
 
 ## Check the evaluation pipeline
 
-[![Nested subject-level evaluation showing eligibility checks, outer test folds, inner model selection, and out-of-fold predictions](docs/figures/nested-evaluation.png)](docs/figures/nested-evaluation.png)
+[![Subject-level evaluation workflow, from input screening to held-out testing and out-of-fold predictions](docs/figures/nested-evaluation.png)](docs/figures/nested-evaluation.png)
 
-*Study protocol. The inner folds select the model using outer-training data. The locked refit is applied to the held-out fold, yielding one out-of-fold prediction per participant.*
+*Evaluation workflow. Model selection uses training data, followed by testing on held-out participants and aggregation of out-of-fold predictions.*
 
 ```bash
 python -m unittest discover -s tests -v
